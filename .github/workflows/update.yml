@@ -75,9 +75,9 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [[ $UPDATE != success ]]; then
-            result="**The update is not complete.** The job could not calculate all hashes. The usual cause is that \`yerd-declarative-system.patch\` does not apply to this release. If Yerd now includes the change ([forjedio/yerd#396](https://github.com/forjedio/yerd/pull/396)), remove the patch."
+            result="**The update is not complete.** The job could not calculate all hashes. Read the log before you merge."
           elif [[ $CHECK != success ]]; then
-            result="**\`nix flake check\` failed.** Read the log before you merge."
+            result="**\`nix flake check\` failed.** Read the log before you merge. If \`yerd-declarative-system.patch\` does not apply, find out if this release includes [forjedio/yerd#396](https://github.com/forjedio/yerd/pull/396). If it does, remove the patch and change the module to match."
           else
             result="\`nix flake check\` passed, including the test on a clean NixOS machine."
           fi
