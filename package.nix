@@ -18,13 +18,13 @@
 }:
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "yerd";
-  version = "2.1.1";
+  version = "2.1.0";
 
   src = fetchFromGitHub {
     owner = "forjedio";
     repo = "yerd";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-2Kc6P7uoFdRkmNLWFkVta0/IPlhx6UiVLWZy6JrS8cw=";
+    hash = "sha256-AAAAAAAAFdRkmNLWFkVta0/IPlhx6UiVLWZy6JrS8cw=";
   };
 
   # Accept a service, a DNS route and a CLI path that the system configuration
@@ -41,12 +41,12 @@ rustPlatform.buildRustPackage (finalAttrs: {
       --replace-fail '&current_exe.display().to_string()' '"yerd-gui"'
   '';
 
-  cargoHash = "sha256-J1hCkUGWkVum7l18PHfADeAIXCjJGef0EdJ0HvAi8sY=";
+  cargoHash = "sha256-AAAAAAAAkVum7l18PHfADeAIXCjJGef0EdJ0HvAi8sY=";
 
   npmRoot = "apps/yerd-gui";
   npmDeps = fetchNpmDeps {
     src = "${finalAttrs.src}/apps/yerd-gui";
-    hash = "sha256-jVagxpD9Q4by7P59tTHqwloqtRkBroPAFWwSU43NLdQ=";
+    hash = "sha256-AAAAAAAAQ4by7P59tTHqwloqtRkBroPAFWwSU43NLdQ=";
   };
 
   nativeBuildInputs = [
