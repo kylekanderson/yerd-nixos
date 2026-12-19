@@ -129,6 +129,9 @@ To keep Yerd in operation after you log out, set
 The test checks the service, the ports, DNS, the CA and the certificate of a
 site. The machine has no network, so the test does not install PHP.
 
+A GitHub job looks for a new Yerd release each day. It updates the version and
+the hashes, runs the check, and opens a pull request with the result.
+
 `yerd-declarative-system.patch` lets Yerd accept settings that the system
 supplies. This flake can remove it when Yerd has the same function.
 

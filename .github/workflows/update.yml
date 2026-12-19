@@ -1,0 +1,96 @@
+name: Update Yerd
+
+on:
+  schedule:
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-yerd
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Find a new release
+        id: release
+        run: |
+          current=$(sed -nE 's/^  version = "([^"]+)";$/\1/p' package.nix)
+          latest=$(gh api repos/forjedio/yerd/releases/latest --jq .tag_name)
+          latest=${latest#v}
+          echo "current: $current, latest: $latest"
+          [[ $current =~ ^[0-9]+(\.[0-9]+)+$ && $latest =~ ^[0-9]+(\.[0-9]+)+$ ]] || {
+            echo "::error::A version is not in the expected format."
+            exit 1
+          }
+          if [[ $current == "$latest" || $(printf '%s\n' "$current" "$latest" | sort -V | tail -1) == "$current" ]]; then
+            echo "No new release."
+            exit 0
+          fi
+          # A closed pull request also counts, so that the job does not open it again.
+          if [[ $(gh pr list --state all --head "update/yerd-$latest" --json number --jq length) != 0 ]]; then
+            echo "A pull request for $latest exists."
+            exit 0
+          fi
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - uses: cachix/install-nix-action@v31
+        if: steps.release.outputs.version
+        with:
+          extra_nix_config: |
+            system-features = nixos-test benchmark big-parallel kvm
+
+      - name: Update the version and the hashes
+        id: update
+        if: steps.release.outputs.version
+        continue-on-error: true
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: nix run --inputs-from . nixpkgs#nix-update -- --flake yerd --version "$VERSION"
+
+      # GitHub does not start check.yml for a pull request that a job opens.
+      - name: Check
+        id: check
+        if: steps.update.outcome == 'success'
+        continue-on-error: true
+        run: |
+          sudo chmod 666 /dev/kvm
+          nix flake check -L
+
+      - name: Open a pull request
+        if: steps.release.outputs.version
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          UPDATE: ${{ steps.update.outcome }}
+          CHECK: ${{ steps.check.outcome }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ $UPDATE != success ]]; then
+            result="**The update is not complete.** The job could not calculate all hashes. The usual cause is that \`yerd-declarative-system.patch\` does not apply to this release. If Yerd now includes the change ([forjedio/yerd#396](https://github.com/forjedio/yerd/pull/396)), remove the patch."
+          elif [[ $CHECK != success ]]; then
+            result="**\`nix flake check\` failed.** Read the log before you merge."
+          else
+            result="\`nix flake check\` passed, including the test on a clean NixOS machine."
+          fi
+          branch="update/yerd-$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add package.nix
+          git commit --allow-empty -m "Update Yerd to $VERSION"
+          git push --force origin "$branch"
+          gh pr create --base "$GITHUB_REF_NAME" --head "$branch" \
+            --title "Update Yerd to $VERSION" \
+            --body "$result
+
+          - [Release notes](https://github.com/forjedio/yerd/releases/tag/v$VERSION)
+          - [Log of this update]($RUN)"
