@@ -1,0 +1,242 @@
+diff --git i/apps/yerd-gui/src-tauri/src/autostart.rs w/apps/yerd-gui/src-tauri/src/autostart.rs
+index 1e3b9f5..e07fee3 100644
+--- i/apps/yerd-gui/src-tauri/src/autostart.rs
++++ w/apps/yerd-gui/src-tauri/src/autostart.rs
+@@ -379,7 +379,7 @@ fn service_registered() -> bool {
+     }
+     #[cfg(target_os = "linux")]
+     {
+-        unit_path().map(|p| p.exists()).unwrap_or(false)
++        system_unit_exists() || unit_path().map(|p| p.exists()).unwrap_or(false)
+     }
+     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+     {
+@@ -605,6 +605,13 @@ pub(crate) fn manager_available() -> bool {
+ 
+ // ── Linux: systemd --user unit ───────────────────────────────────────────────
+ 
++/// Whether the system configuration provides `yerd.service` for every user. A
++/// unit in the user's config dir would shadow it, so the app never writes one.
++#[cfg(target_os = "linux")]
++fn system_unit_exists() -> bool {
++    std::path::Path::new("/etc/systemd/user/yerd.service").is_file()
++}
++
+ #[cfg(target_os = "linux")]
+ fn unit_path() -> Result<PathBuf, GuiError> {
+     let base = std::env::var_os("XDG_CONFIG_HOME")
+@@ -633,6 +640,9 @@ fn render_unit() -> Result<String, GuiError> {
+ /// unconditionally. Best-effort: any error → `false` (treat as needs-install).
+ #[cfg(target_os = "linux")]
+ fn unit_is_current() -> bool {
++    if system_unit_exists() {
++        return true;
++    }
+     match (render_unit(), unit_path()) {
+         (Ok(rendered), Ok(path)) => std::fs::read_to_string(&path)
+             .map(|c| c == rendered)
+@@ -643,6 +653,9 @@ fn unit_is_current() -> bool {
+ 
+ #[cfg(target_os = "linux")]
+ fn write_unit() -> Result<(), GuiError> {
++    if system_unit_exists() {
++        return Ok(());
++    }
+     let unit = render_unit()?;
+     let path = unit_path()?;
+     if let Some(parent) = path.parent() {
+diff --git i/bin/yerd/src/elevate.rs w/bin/yerd/src/elevate.rs
+index 34c9007..0a54d9d 100644
+--- i/bin/yerd/src/elevate.rs
++++ w/bin/yerd/src/elevate.rs
+@@ -216,6 +216,13 @@ mod unix_impl {
+             require_user_owned(&facts.ca_path, invoking_uid())?;
+         }
+ 
++        #[cfg(target_os = "linux")]
++        if !undo && provided_by_system(target, facts) {
++            println!("==> {}", describe(target, undo, facts));
++            println!("    {}", crate::t!("cli-system-step-ok"));
++            return Ok(());
++        }
++
+         let inv = plan_invocation(target, facts, yerdd, undo)?;
+         println!("==> {}", describe(target, undo, facts));
+ 
+@@ -249,6 +256,29 @@ mod unix_impl {
+         }
+     }
+ 
++    /// Whether the system configuration already grants `target`, so there is
++    /// nothing for the helper to write. On a declarative system such as NixOS the
++    /// helper could not write it either.
++    #[cfg(target_os = "linux")]
++    fn provided_by_system(target: ElevateTarget, facts: &Facts) -> bool {
++        use yerd_platform::{ActiveTrustStore, TrustStore};
++        match target {
++            ElevateTarget::Trust => CaFingerprint::from_hex(&facts.ca_fingerprint)
++                .ok()
++                .and_then(|fp| ActiveTrustStore::new().is_trusted(&facts.ca_path, &fp).ok())
++                .unwrap_or(false),
++            ElevateTarget::Resolver => {
++                yerd_platform::dns_delegate_matches(&facts.tld, facts.dns_addr)
++            }
++            ElevateTarget::Ports | ElevateTarget::Lan => {
++                std::fs::read_to_string("/proc/sys/net/ipv4/ip_unprivileged_port_start")
++                    .ok()
++                    .and_then(|text| text.trim().parse::<u16>().ok())
++                    .is_some_and(|first| first <= 80)
++            }
++        }
++    }
++
+     fn forwards_ports(target: ElevateTarget) -> bool {
+         target == ElevateTarget::Ports || target == ElevateTarget::Lan
+     }
+diff --git i/bin/yerdd/src/ipc_server.rs w/bin/yerdd/src/ipc_server.rs
+index 1fb2005..e1d2a3f 100644
+--- i/bin/yerdd/src/ipc_server.rs
++++ w/bin/yerdd/src/ipc_server.rs
+@@ -1847,7 +1847,15 @@ async fn refresh_php_binaries(state: &DaemonState) {
+ /// Absolute path to the `yerd` CLI binary, assumed a sibling of the running
+ /// `yerdd` (mirrors `yerd`'s own `elevate::sibling_binaries`). This is the target
+ /// the cover shims (`phpcover`/`php<ver>cover`) symlink to.
++///
++/// `YERD_CLI` overrides it, for a package manager whose install path changes with
++/// each version while the shims must keep working.
+ fn yerd_sibling() -> Option<std::path::PathBuf> {
++    if let Some(cli) = std::env::var_os("YERD_CLI").map(std::path::PathBuf::from) {
++        if cli.is_absolute() {
++            return Some(cli);
++        }
++    }
+     let exe = yerd_platform::install_mode::current_exe().ok()?;
+     Some(exe.parent()?.join("yerd"))
+ }
+diff --git i/crates/yerd-platform/src/lib.rs w/crates/yerd-platform/src/lib.rs
+index cc9f06b..1499924 100644
+--- i/crates/yerd-platform/src/lib.rs
++++ w/crates/yerd-platform/src/lib.rs
+@@ -73,6 +73,8 @@ pub use trust_store::{
+     BrowserCaTrust, CaFingerprint, FingerprintParseError, NssFailure, NssOutcome, TrustStore,
+ };
+ 
++#[cfg(target_os = "linux")]
++pub use os::active::dns_delegate_matches;
+ pub use os::active::{
+     ActiveIdeLauncher, ActiveLibvipsProbe, ActiveLocaleSource, ActivePaths, ActivePortBinder,
+     ActivePortRedirector, ActiveProcessTable, ActiveResolverInstaller, ActiveSystemMetrics,
+diff --git i/crates/yerd-platform/src/os/linux.rs w/crates/yerd-platform/src/os/linux.rs
+index b0846df..042be52 100644
+--- i/crates/yerd-platform/src/os/linux.rs
++++ w/crates/yerd-platform/src/os/linux.rs
+@@ -668,6 +668,9 @@ impl ResolverInstaller for LinuxResolverInstaller {
+             });
+         }
+ 
++        if dns_delegate_matches(tld, addr) {
++            return Ok(true);
++        }
+         let drop_in = drop_in_path(tld);
+         if let Ok(text) = fs::read_to_string(drop_in) {
+             if resolved_drop_in::parse(&text).is_some_and(|parsed| parsed.domain == tld) {
+@@ -681,6 +684,17 @@ impl ResolverInstaller for LinuxResolverInstaller {
+     }
+ }
+ 
++/// A delegate that the system administrator provides. Unlike the drop-in, it
++/// does not change the global resolver. Yerd only reads it.
++const DNS_DELEGATE_PATH: &str = "/etc/systemd/dns-delegate.d/yerd.dns-delegate";
++
++/// Whether the system's delegate sends `tld` to Yerd's responder at `addr`.
++#[must_use]
++pub fn dns_delegate_matches(tld: &str, addr: SocketAddr) -> bool {
++    fs::read_to_string(DNS_DELEGATE_PATH)
++        .is_ok_and(|text| resolved_drop_in::matches(&text, tld, addr))
++}
++
+ fn drop_in_path(tld: &str) -> PathBuf {
+     PathBuf::from(format!("/etc/systemd/resolved.conf.d/yerd-{tld}.conf"))
+ }
+diff --git i/crates/yerd-platform/src/os/mod.rs w/crates/yerd-platform/src/os/mod.rs
+index 1e4e099..32203fa 100644
+--- i/crates/yerd-platform/src/os/mod.rs
++++ w/crates/yerd-platform/src/os/mod.rs
+@@ -17,10 +17,11 @@ pub(crate) mod active {
+ 
+     #[cfg(target_os = "linux")]
+     pub use super::linux::{
+-        LinuxIdeLauncher as ActiveIdeLauncher, LinuxLibvipsProbe as ActiveLibvipsProbe,
+-        LinuxLocaleSource as ActiveLocaleSource, LinuxPaths as ActivePaths,
+-        LinuxPortBinder as ActivePortBinder, LinuxPortRedirector as ActivePortRedirector,
+-        LinuxProcessTable as ActiveProcessTable, LinuxResolverInstaller as ActiveResolverInstaller,
++        dns_delegate_matches, LinuxIdeLauncher as ActiveIdeLauncher,
++        LinuxLibvipsProbe as ActiveLibvipsProbe, LinuxLocaleSource as ActiveLocaleSource,
++        LinuxPaths as ActivePaths, LinuxPortBinder as ActivePortBinder,
++        LinuxPortRedirector as ActivePortRedirector, LinuxProcessTable as ActiveProcessTable,
++        LinuxResolverInstaller as ActiveResolverInstaller,
+         LinuxSystemMetrics as ActiveSystemMetrics, LinuxSystemOpener as ActiveSystemOpener,
+         LinuxSystemProxySource as ActiveSystemProxySource,
+         LinuxTerminalLauncher as ActiveTerminalLauncher, LinuxTrustStore as ActiveTrustStore,
+diff --git i/crates/yerd-platform/src/pure/resolved_drop_in.rs w/crates/yerd-platform/src/pure/resolved_drop_in.rs
+index 1d34d42..b4a70d9 100644
+--- i/crates/yerd-platform/src/pure/resolved_drop_in.rs
++++ w/crates/yerd-platform/src/pure/resolved_drop_in.rs
+@@ -30,7 +30,8 @@ pub fn compose(tld: &str, addr: SocketAddr) -> String {
+     format!("[Resolve]\nDNS={addr}\nDomains=~{tld}\n")
+ }
+ 
+-/// Parse a drop-in body.
++/// Parse a drop-in body, or a `systemd.dns-delegate(5)` file, which has the same
++/// keys in a `[Delegate]` section.
+ ///
+ /// Returns `None` if either `DNS=` or `Domains=` is missing or malformed.
+ #[must_use]
+@@ -45,7 +46,7 @@ pub fn parse(text: &str) -> Option<DropIn> {
+             continue;
+         }
+         if let Some(section) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+-            in_resolve_section = section == "Resolve";
++            in_resolve_section = matches!(section, "Resolve" | "Delegate");
+             continue;
+         }
+         if !in_resolve_section {
+@@ -113,6 +114,13 @@ mod tests {
+         assert_eq!(parsed.domain, "test");
+     }
+ 
++    #[test]
++    fn parse_accepts_a_dns_delegate() {
++        let parsed = parse("[Delegate]\nDNS=127.0.0.1:1053\nDomains=~test\n").unwrap();
++        assert_eq!(parsed.dns, addr(1053));
++        assert_eq!(parsed.domain, "test");
++    }
++
+     #[test]
+     fn parse_tolerates_comments_and_extra_keys() {
+         let text = "\
+diff --git i/crates/yerd-service-ctl/src/lib.rs w/crates/yerd-service-ctl/src/lib.rs
+index a9ecf08..295b8c0 100644
+--- i/crates/yerd-service-ctl/src/lib.rs
++++ w/crates/yerd-service-ctl/src/lib.rs
+@@ -296,6 +296,10 @@ pub fn systemd_unit_path() -> Option<PathBuf> {
+     )
+ }
+ 
++/// A `yerd.service` user unit that the system administrator (or a declarative
++/// configuration such as NixOS) provides for every user. Yerd never writes it.
++pub const SYSTEM_UNIT_PATH: &str = "/etc/systemd/user/yerd.service";
++
+ /// Write the `yerd.service` user unit for `yerdd`, enable and start it, then
+ /// ask for linger so it starts at boot without a login.
+ ///
+@@ -362,7 +366,8 @@ fn query_linger() -> LingerOutcome {
+ /// reachable and the `yerd.service` unit file exists.
+ #[cfg(target_os = "linux")]
+ fn systemd_unit_usable() -> bool {
+-    systemd_unit_path().is_some_and(|p| p.is_file()) && systemd_user_available()
++    (systemd_unit_path().is_some_and(|p| p.is_file()) || Path::new(SYSTEM_UNIT_PATH).is_file())
++        && systemd_user_available()
+ }
+ 
+ #[cfg(any(target_os = "linux", target_os = "macos"))]
