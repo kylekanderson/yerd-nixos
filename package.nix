@@ -27,10 +27,6 @@ rustPlatform.buildRustPackage (finalAttrs: {
     hash = "sha256-P04M0RHn221amP3aR2KNfM1QDig6FFu2LkKUcMkqmPw=";
   };
 
-  # Accept a service, a DNS route and a CLI path that the system configuration
-  # provides. Upstream only knows the files that `yerd elevate` writes.
-  patches = [ ./yerd-declarative-system.patch ];
-
   postPatch = ''
     # The tray library is opened by name at run time.
     substituteInPlace $cargoDepsCopy/*/libappindicator-sys-*/src/lib.rs \
@@ -80,7 +76,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     "--package=yerd-gui"
     "--features=tauri/custom-protocol"
   ];
-  # The crates that the patch changes.
+  # The crates that find the settings that module.nix supplies.
   cargoTestFlags = [
     "--package=yerd-platform"
     "--package=yerd-service-ctl"

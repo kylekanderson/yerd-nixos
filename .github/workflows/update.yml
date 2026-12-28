@@ -77,7 +77,7 @@ jobs:
           if [[ $UPDATE != success ]]; then
             result="**The update is not complete.** The job could not calculate all hashes. Read the log before you merge."
           elif [[ $CHECK != success ]]; then
-            result="**\`nix flake check\` failed.** Read the log before you merge. If \`yerd-declarative-system.patch\` does not apply, find out if this release includes [forjedio/yerd#396](https://github.com/forjedio/yerd/pull/396). If it does, remove the patch and change the module to match."
+            result="**\`nix flake check\` failed.** Read the log before you merge."
           else
             result="\`nix flake check\` passed, including the test on a clean NixOS machine."
           fi
