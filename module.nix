@@ -10,6 +10,9 @@ let
   cfg = config.programs.yerd;
 in
 {
+  # Nixpkgs can get a module with the same options. This one then replaces it.
+  disabledModules = [ "programs/yerd.nix" ];
+
   options.programs.yerd = {
     enable = lib.mkEnableOption "Yerd, a local PHP development environment";
 
