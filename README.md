@@ -113,12 +113,25 @@ To keep Yerd in operation after you log out, set
 
 - **Yerd:** Run `nix flake update yerd-nixos`, then rebuild the system. Run
   `systemctl --user restart yerd`. Do not use `yerd update` for Yerd itself.
+- **After version 2.1.1:** If you used the switch "Run the Yerd daemon at login"
+  in the app, a link in your home directory keeps the old daemon in use. If
+  `~/.config/systemd/user/yerd.service` is a link to `/nix/store`, remove it:
+
+  ```sh
+  rm ~/.config/systemd/user/yerd.service
+  rm -f ~/.config/systemd/user/default.target.wants/yerd.service
+  systemctl --user daemon-reload
+  systemctl --user restart yerd
+  ```
+
 - **PHP, Node and databases:** Yerd updates these. They are in your home
   directory, so a NixOS rollback does not change them.
 
 ## Limits
 
 - The tests run on `x86_64-linux`. The `aarch64-linux` package is not tested.
+- Do not use `yerd daemon install` or `systemctl --user enable yerd`. They create
+  the link that "Updates" describes. The module already starts the daemon.
 - `yerd unelevate` cannot remove the settings of this module. Remove them from
   your configuration.
 - If you change the domain in Yerd, change `programs.yerd.tld` also.
@@ -131,9 +144,6 @@ site. The machine has no network, so the test does not install PHP.
 
 A GitHub job looks for a new Yerd release each day. It updates the version and
 the hashes, runs the check, and opens a pull request with the result.
-
-`yerd-declarative-system.patch` lets Yerd accept settings that the system
-supplies. This flake can remove it when Yerd has the same function.
 
 ## License
 

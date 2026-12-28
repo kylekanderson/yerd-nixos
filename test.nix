@@ -76,7 +76,17 @@ testers.runNixOSTest {
         print(status)
         assert "trusted: yes" in status, "the CA is not trusted"
         assert "installed: yes" in status, "the resolver is not installed"
-        print(machine.succeed("env SUDO_UID=1000 yerd elevate"))
+        elevate = machine.succeed("env SUDO_UID=1000 yerd elevate")
+        print(elevate)
+        provided = elevate.count("already provided by the system configuration")
+        assert provided == 3, f"{provided} of 3 settings are provided by the system"
+
+    with subtest("the CA stays trusted after an update from Yerd 2.1.1"):
+        machine.succeed(
+            "install -d /etc/ca-certificates/trust-source/anchors",
+            "systemctl restart systemd-tmpfiles-resetup",
+        )
+        assert "trusted: yes" in machine.succeed(alice("yerd status"))
 
     with subtest("the system trusts the certificate of a site"):
         machine.succeed(alice("yerd park /home/alice/sites"), alice("yerd secure hello"))

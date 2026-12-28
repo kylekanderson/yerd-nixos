@@ -18,18 +18,14 @@
 }:
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "yerd";
-  version = "2.1.1";
+  version = "2.1.2";
 
   src = fetchFromGitHub {
     owner = "forjedio";
     repo = "yerd";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-2Kc6P7uoFdRkmNLWFkVta0/IPlhx6UiVLWZy6JrS8cw=";
+    hash = "sha256-P04M0RHn221amP3aR2KNfM1QDig6FFu2LkKUcMkqmPw=";
   };
-
-  # Accept a service, a DNS route and a CLI path that the system configuration
-  # provides. Upstream only knows the files that `yerd elevate` writes.
-  patches = [ ./yerd-declarative-system.patch ];
 
   postPatch = ''
     # The tray library is opened by name at run time.
@@ -41,12 +37,12 @@ rustPlatform.buildRustPackage (finalAttrs: {
       --replace-fail '&current_exe.display().to_string()' '"yerd-gui"'
   '';
 
-  cargoHash = "sha256-J1hCkUGWkVum7l18PHfADeAIXCjJGef0EdJ0HvAi8sY=";
+  cargoHash = "sha256-KcnROxRxRHzEF6q4k4NH7O6DFZvDemzSXXUWp+DWSVE=";
 
   npmRoot = "apps/yerd-gui";
   npmDeps = fetchNpmDeps {
     src = "${finalAttrs.src}/apps/yerd-gui";
-    hash = "sha256-jVagxpD9Q4by7P59tTHqwloqtRkBroPAFWwSU43NLdQ=";
+    hash = "sha256-87WsCw0a2Qoat7vwiW5/eVA6otzq1cuvLT58vgsUrR0=";
   };
 
   nativeBuildInputs = [
@@ -80,7 +76,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     "--package=yerd-gui"
     "--features=tauri/custom-protocol"
   ];
-  # The crates that the patch changes.
+  # The crates that find the settings that module.nix supplies.
   cargoTestFlags = [
     "--package=yerd-platform"
     "--package=yerd-service-ctl"

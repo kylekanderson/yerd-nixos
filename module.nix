@@ -56,21 +56,21 @@ in
     # Send only the sites to Yerd. Other names still resolve when it is stopped.
     services.resolved = {
       enable = true;
-      dnsDelegates.yerd.Delegate = {
+      # Yerd looks for this file name to report that the resolver is installed.
+      dnsDelegates."yerd-${cfg.tld}".Delegate = {
         DNS = "127.0.0.1:${toString cfg.dnsPort}";
         Domains = [ "~${cfg.tld}" ];
       };
     };
 
     security.pki.certificateFiles = lib.optional (cfg.caCertificate != null) cfg.caCertificate;
-    environment.etc = {
-      # The prebuilt PHP cannot create keys (passkeys, for example) without it.
-      "ssl/openssl.cnf".source = lib.mkDefault "${pkgs.openssl.out}/etc/ssl/openssl.cnf";
-    }
-    // lib.optionalAttrs (cfg.caCertificate != null) {
-      # Yerd looks for its certificate here to report that the system trusts it.
-      "ca-certificates/trust-source/anchors/yerd.crt".source = cfg.caCertificate;
-    };
+    # The prebuilt PHP cannot create keys (passkeys, for example) without it.
+    environment.etc."ssl/openssl.cnf".source = lib.mkDefault "${pkgs.openssl.out}/etc/ssl/openssl.cnf";
+
+    # Earlier versions of this module put the certificate here. NixOS keeps the
+    # empty directory, and Yerd ignores the system's CA bundle while it exists.
+    # `r` removes the directory only if it is empty.
+    systemd.tmpfiles.rules = [ "r /etc/ca-certificates/trust-source/anchors" ];
 
     systemd.user.services.yerd = {
       description = "Yerd local PHP development daemon";
