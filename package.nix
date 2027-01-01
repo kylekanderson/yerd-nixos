@@ -18,13 +18,13 @@
 }:
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "yerd";
-  version = "2.1.2";
+  version = "2.1.3";
 
   src = fetchFromGitHub {
     owner = "forjedio";
     repo = "yerd";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-P04M0RHn221amP3aR2KNfM1QDig6FFu2LkKUcMkqmPw=";
+    hash = "sha256-mntAPqrvWClU/5D95QhRlWisKM3ihz22kd7S3Pr3JeE=";
   };
 
   postPatch = ''
@@ -37,7 +37,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
       --replace-fail '&current_exe.display().to_string()' '"yerd-gui"'
   '';
 
-  cargoHash = "sha256-KcnROxRxRHzEF6q4k4NH7O6DFZvDemzSXXUWp+DWSVE=";
+  cargoHash = "sha256-HRXAaIR62e8EIfdf5p8d6SyWGyDF69bu7Ip5rVtSpUQ=";
 
   npmRoot = "apps/yerd-gui";
   npmDeps = fetchNpmDeps {
